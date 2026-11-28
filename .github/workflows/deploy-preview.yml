@@ -1,6 +1,8 @@
 name: Deploy isolated Astral Archive preview
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '17,47 * * * *'
   push:
     branches: [main]
 permissions:
@@ -13,19 +15,37 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.source.outputs.publish }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
           repository: caomei3323886539-dev/aiyer-character-editor
-          ref: 986f2ef579a667ba0667d5e39639cb26208f468d
+          ref: develop
           path: source
           persist-credentials: false
+      - name: Detect new develop revision
+        id: source
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          sha=$(git -C source rev-parse HEAD)
+          echo "SOURCE_SHA=$sha" >> "$GITHUB_ENV"
+          current=$(curl -fsSL --max-time 15 "https://caomei3323886539-dev.github.io/Astral-Archive-Preview/build-info.json?check=$sha" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("commit", ""))' 2>/dev/null || true)
+          if [ "$EVENT" = schedule ] && [ "$current" = "$sha" ]; then
+            echo 'publish=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'publish=true' >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@v4
+        if: steps.source.outputs.publish == 'true'
         with:
           node-version: '22'
       - run: node --test source/tests/archive-regression.test.mjs
+        if: steps.source.outputs.publish == 'true'
       - name: Assemble isolated preview
+        if: steps.source.outputs.publish == 'true'
         shell: bash
         run: |
           mkdir -p site
@@ -33,8 +53,10 @@ jobs:
           cp -R source/assets site/
           python3 - <<'PY'
           from pathlib import Path
-          import re,json
+          import re,json,os
           p=Path('site')
+          sha=os.environ['SOURCE_SHA']
+          (p/'build-info.json').write_text(json.dumps({'commit':sha,'branch':'develop'}))
           for name in ['index.html','navigation800.js','ocr754.js']:
               f=p/name
               s=f.read_text()
@@ -49,7 +71,9 @@ jobs:
                   s=re.sub(r'(<body\b[^>]*>)',r'\1<div id="previewNotice">星界档案 · 独立测试环境 / 请勿连接正式云端账户</div>',s,count=1)
               f.write_text(s)
           f=p/'service-worker.js'
-          sw=f.read_text().replace('aiyer-editor-shell-','astral-preview-shell-').replace('astral-preview-shell-v8.2.0','astral-preview-shell-v8.2.0-rc1')
+          sw=f.read_text().replace('aiyer-editor-shell-','astral-preview-shell-')
+          cache=re.search(r"const CACHE='(astral-preview-shell-[^']+)'",sw).group(1)
+          sw=sw.replace(cache,cache+'-'+sha[:12])
           sw=sw.replace("if(r.mode==='navigate')", "if(!u.pathname.startsWith(new URL('./',self.registration.scope).pathname))return;if(r.mode==='navigate')")
           sw=sw.replace("caches.match('./index.html')","caches.open(CACHE).then(c=>c.match('./index.html'))").replace('caches.match(r)','caches.open(CACHE).then(c=>c.match(r))')
           f.write_text(sw)
@@ -63,15 +87,18 @@ jobs:
           assert 'writeArchive822(window.__astralPreview.localStorage,' in (p/'index.html').read_text()
           assert 'writeArchive822(localStorage,' not in (p/'index.html').read_text()
           assert (p/'assets/navigation/astral-archive-logo(2).webp').is_file()
-          assert 'v8.2.0' in (p/'index.html').read_text()
+          assert sha[:12] in (p/'service-worker.js').read_text()
           PY
           touch site/.nojekyll
       - uses: actions/configure-pages@v5
+        if: steps.source.outputs.publish == 'true'
       - uses: actions/upload-pages-artifact@v3
+        if: steps.source.outputs.publish == 'true'
         with:
           path: site
   deploy:
     needs: build
+    if: needs.build.outputs.publish == 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
