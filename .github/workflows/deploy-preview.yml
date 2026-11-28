@@ -1,0 +1,73 @@
+name: Deploy isolated Astral Archive preview
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: astral-archive-preview-pages
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: caomei3323886539-dev/aiyer-character-editor
+          ref: 321510b46c3f966b9cd21aa54561862b2cb6021d
+          path: source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test source/tests/archive-regression.test.mjs
+      - name: Assemble isolated preview
+        shell: bash
+        run: |
+          mkdir -p site
+          cp source/{index.html,navigation800.js,ocr754.js,manifest.webmanifest,service-worker.js} site/
+          cp -R source/assets site/
+          python3 - <<'PY'
+          from pathlib import Path
+          import re,json
+          p=Path('site')
+          for name in ['index.html','navigation800.js','ocr754.js']:
+              f=p/name
+              s=f.read_text()
+              s=re.sub(r'\b(localStorage|sessionStorage)\s*\.\s*(getItem|setItem|removeItem)\s*\(',r'window.__astralPreview.\1.\2(',s)
+              s=s.replace('aiyer-editor-shell-','astral-preview-shell-')
+              if name=='index.html':
+                  init="""<script>(()=>{const wrap=s=>Object.freeze({getItem:k=>s.getItem('astral-preview:'+k),setItem:(k,v)=>s.setItem('astral-preview:'+k,v),removeItem:k=>s.removeItem('astral-preview:'+k)});window.__astralPreview=Object.freeze({localStorage:wrap(window.localStorage),sessionStorage:wrap(window.sessionStorage)});})();</script>"""
+                  assert '<head>' in s
+                  s=s.replace('<head>','<head>'+init,1)
+                  s=s.replace('</head>','<style>#previewNotice{background:#e8f2ff;color:#244e75;text-align:center;padding:7px;font:12px system-ui;position:relative;z-index:2}</style></head>',1)
+                  s=re.sub(r'(<body\b[^>]*>)',r'\1<div id="previewNotice">星界档案 · 独立测试环境 / 请勿连接正式云端账户</div>',s,count=1)
+              f.write_text(s)
+          f=p/'service-worker.js'
+          f.write_text(f.read_text().replace('aiyer-editor-shell-','astral-preview-shell-'))
+          f=p/'manifest.webmanifest'
+          m=json.loads(f.read_text());m['name']='星界档案 · 测试版';m['short_name']='星界档案测试';f.write_text(json.dumps(m,ensure_ascii=False,indent=2))
+          assert 'astral-preview-shell-' in (p/'service-worker.js').read_text()
+          assert 'aiyer-editor-shell-' not in (p/'service-worker.js').read_text()
+          assert 'window.__astralPreview.localStorage.setItem(' in (p/'index.html').read_text()
+          assert (p/'assets/navigation/astral-archive-brand.svg').is_file()
+          PY
+          touch site/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy preview only
+        id: deployment
+        uses: actions/deploy-pages@v4
