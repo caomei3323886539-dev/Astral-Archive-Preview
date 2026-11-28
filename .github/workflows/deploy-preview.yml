@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: caomei3323886539-dev/aiyer-character-editor
-          ref: b0740b832049a34ec17e6c40b48e00bb49409c28
+          ref: 986f2ef579a667ba0667d5e39639cb26208f468d
           path: source
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -39,6 +39,7 @@ jobs:
               f=p/name
               s=f.read_text()
               s=re.sub(r'\b(localStorage|sessionStorage)\s*\.\s*(getItem|setItem|removeItem)\s*\(',r'window.__astralPreview.\1.\2(',s)
+              s=s.replace('writeArchive822(localStorage,','writeArchive822(window.__astralPreview.localStorage,')
               s=s.replace('aiyer-editor-shell-','astral-preview-shell-')
               if name=='index.html':
                   init="""<script>(()=>{const wrap=s=>Object.freeze({getItem:k=>s.getItem('astral-preview:'+k),setItem:(k,v)=>s.setItem('astral-preview:'+k,v),removeItem:k=>s.removeItem('astral-preview:'+k)});window.__astralPreview=Object.freeze({localStorage:wrap(window.localStorage),sessionStorage:wrap(window.sessionStorage)});})();</script>"""
@@ -48,13 +49,21 @@ jobs:
                   s=re.sub(r'(<body\b[^>]*>)',r'\1<div id="previewNotice">星界档案 · 独立测试环境 / 请勿连接正式云端账户</div>',s,count=1)
               f.write_text(s)
           f=p/'service-worker.js'
-          f.write_text(f.read_text().replace('aiyer-editor-shell-','astral-preview-shell-'))
+          sw=f.read_text().replace('aiyer-editor-shell-','astral-preview-shell-').replace('astral-preview-shell-v8.2.0','astral-preview-shell-v8.2.0-rc1')
+          sw=sw.replace("if(r.mode==='navigate')", "if(!u.pathname.startsWith(new URL('./',self.registration.scope).pathname))return;if(r.mode==='navigate')")
+          sw=sw.replace("caches.match('./index.html')","caches.open(CACHE).then(c=>c.match('./index.html'))").replace('caches.match(r)','caches.open(CACHE).then(c=>c.match(r))')
+          f.write_text(sw)
+          f=p/'index.html'
+          f.write_text(f.read_text().replace('astral-preview-shell-v8.2.0','astral-preview-shell-v8.2.0-rc1'))
           f=p/'manifest.webmanifest'
           m=json.loads(f.read_text());m['name']='星界档案 · 测试版';m['short_name']='星界档案测试';f.write_text(json.dumps(m,ensure_ascii=False,indent=2))
           assert 'astral-preview-shell-' in (p/'service-worker.js').read_text()
           assert 'aiyer-editor-shell-' not in (p/'service-worker.js').read_text()
           assert 'window.__astralPreview.localStorage.setItem(' in (p/'index.html').read_text()
+          assert 'writeArchive822(window.__astralPreview.localStorage,' in (p/'index.html').read_text()
+          assert 'writeArchive822(localStorage,' not in (p/'index.html').read_text()
           assert (p/'assets/navigation/astral-archive-logo(2).webp').is_file()
+          assert 'v8.2.0' in (p/'index.html').read_text()
           PY
           touch site/.nojekyll
       - uses: actions/configure-pages@v5
