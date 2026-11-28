@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: caomei3323886539-dev/aiyer-character-editor
-          ref: 321510b46c3f966b9cd21aa54561862b2cb6021d
+          ref: b0740b832049a34ec17e6c40b48e00bb49409c28
           path: source
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -54,7 +54,7 @@ jobs:
           assert 'astral-preview-shell-' in (p/'service-worker.js').read_text()
           assert 'aiyer-editor-shell-' not in (p/'service-worker.js').read_text()
           assert 'window.__astralPreview.localStorage.setItem(' in (p/'index.html').read_text()
-          assert (p/'assets/navigation/astral-archive-brand.svg').is_file()
+          assert (p/'assets/navigation/astral-archive-logo(2).webp').is_file()
           PY
           touch site/.nojekyll
       - uses: actions/configure-pages@v5
