@@ -78,7 +78,7 @@ jobs:
           sw=sw.replace("caches.match('./index.html')","caches.open(CACHE).then(c=>c.match('./index.html'))").replace('caches.match(r)','caches.open(CACHE).then(c=>c.match(r))')
           f.write_text(sw)
           f=p/'index.html'
-          f.write_text(f.read_text().replace('astral-preview-shell-v8.2.0','astral-preview-shell-v8.2.0-rc1'))
+          f.write_text(f.read_text().replace(cache,cache+'-'+sha[:12]))
           f=p/'manifest.webmanifest'
           m=json.loads(f.read_text());m['name']='星界档案 · 测试版';m['short_name']='星界档案测试';f.write_text(json.dumps(m,ensure_ascii=False,indent=2))
           assert 'astral-preview-shell-' in (p/'service-worker.js').read_text()
@@ -87,7 +87,8 @@ jobs:
           assert 'writeArchive822(window.__astralPreview.localStorage,' in (p/'index.html').read_text()
           assert 'writeArchive822(localStorage,' not in (p/'index.html').read_text()
           assert (p/'assets/navigation/astral-archive-logo(2).webp').is_file()
-          assert sha[:12] in (p/'service-worker.js').read_text()
+          assert cache+'-'+sha[:12] in (p/'service-worker.js').read_text()
+          assert cache+'-'+sha[:12] in (p/'index.html').read_text()
           PY
           touch site/.nojekyll
       - uses: actions/configure-pages@v5
