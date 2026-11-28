@@ -108,3 +108,5 @@ jobs:
       - name: Deploy preview only
         id: deployment
         uses: actions/deploy-pages@v4
+
+# Redeploy develop with dedicated personal-stat navigation.
